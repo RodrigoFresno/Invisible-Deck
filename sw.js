@@ -1,8 +1,8 @@
 /* Invisible Deck — service worker (pacote GitHub Pages, assets em chunks).
-   Para atualizar: troque o número da versão abaixo (v5 -> v6) e suba este
+   Para atualizar: troque o número da versão abaixo (v6 -> v7) e suba este
    arquivo junto com o index.html e os chunks novos. O cache antigo é
    apagado na ativação, então o iPhone nunca fica preso numa versão velha. */
-var VERSION = 'v5';
+var VERSION = 'v6';
 var CACHE = 'invisible-deck-' + VERSION;
 var CORE = [
   './',

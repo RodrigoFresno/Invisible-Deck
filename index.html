@@ -551,7 +551,8 @@ function makeCard(suit,rank){
   back.src=A(settings.deck+'back.webp');back.alt='';back.draggable=false;
   inner.appendChild(face);inner.appendChild(back);el.appendChild(inner);
   var c={suit:suit,rank:rank,el:el,faceDown:false,selected:false,
-         x:0,y:0,rot:0,vx:0,vy:0,vr:0,z:0,inStack:false,anim:null};
+         x:0,y:0,rot:0,vx:0,vy:0,vr:0,z:0,inStack:false,anim:null,
+         exiting:false,gone:false,exitAx:0,exitAy:0};
   el.style.width=cardW()+'px';el.style.height=cardH()+'px';
   return c;
 }
@@ -564,7 +565,7 @@ function renderCard(c){
 function placeStack(animate){
   var ctr=stackCentre();
   table.stack.forEach(function(c,i){
-    c.inStack=true;c.z=500-i;
+    c.inStack=true;c.exiting=false;c.gone=false;c.exitAx=c.exitAy=0;c.z=500-i;
     if(animate){animateCard(c,ctr.x,ctr.y,0,320);}
     else{c.x=ctr.x;c.y=ctr.y;c.rot=0;c.vx=c.vy=c.vr=0;}
     c.el.style.display='block';renderCard(c);
@@ -754,7 +755,7 @@ function onProgrammingDrag(card,grabDX,grabDY,dx,dy){
     var err=validateTutorialPractice(phase,grabDX,grabDY,dx,dy);
     if(err){ /* card returns to the deck, tips stay */
       table.stack=[card].concat(table.stack.filter(function(c){return c!==card;}));
-      placeStack(true);addTutorialTips();return;
+      placeStack(true);addTutorialTips();return false;
     }
   }
   if(table.mode==='practice'){
@@ -769,8 +770,8 @@ function onProgrammingDrag(card,grabDX,grabDY,dx,dy){
   if(phase===0){
     if(table.mode==='trick'){
       table.base=rangeFromDrag(dx,dy);
-      if(table.base===13){table.rank=13;finishProgramming();return;}
-    }else if(table.base===13){finishProgramming();return;}
+      if(table.base===13){table.rank=13;finishProgramming();return true;}
+    }else if(table.base===13){finishProgramming();return true;}
     table.phase=1;
     if(table.mode==='tutorial'){
       setLabel('A carta exata é definida por onde você toca [metade de cima ou de baixo] e pela direção do arrasto [esquerda, direita, vertical]. Siga as setas.');
@@ -780,6 +781,7 @@ function onProgrammingDrag(card,grabDX,grabDY,dx,dy){
     if(table.mode==='trick')table.rank=rankFromSecond(table.base,grabDY<0,dx,dy);
     finishProgramming();
   }
+  return true;
 }
 
 /* ---------- reveal / result ---------- */
@@ -816,7 +818,7 @@ function showRepeat(mode){
 /* ---------- physics ---------- */
 function tick(now){
   if(!table.active)return;
-  var dt=Math.min(0.033,(now-table.lastT)/1000);table.lastT=now;
+  var dt=Math.min(0.05,(now-table.lastT)/1000);table.lastT=now;
   var W=stage.clientWidth,H=stage.clientHeight,w=cardW(),h=cardH();
   table.cards.forEach(function(c){
     if(c.el.style.display==='none')return;
@@ -829,11 +831,27 @@ function tick(now){
       if(t>=1){var d=c.anim.done;c.anim=null;c.vx=c.vy=c.vr=0;if(d)d();}
       renderCard(c);return;
     }
+    if(c.exiting){
+      /* Card2Phone throw: no bounce, no stopping at the edge - the card
+         accelerates out of the field in the gesture direction and is gone,
+         leaving the card behind it fully visible and grabbable */
+      c.vx+=c.exitAx*dt;c.vy+=c.exitAy*dt;
+      var sp=Math.hypot(c.vx,c.vy),maxSp=3400*S();
+      if(sp>maxSp){c.vx*=maxSp/sp;c.vy*=maxSp/sp;}
+      c.x+=c.vx*dt;c.y+=c.vy*dt;c.rot+=c.vr*dt*57.3;
+      var br=Math.hypot(w,h)/2+8;
+      if(c.x<-br||c.x>W+br||c.y<-br||c.y>H+br){
+        c.exiting=false;c.gone=true;c.vx=c.vy=c.vr=0;
+        c.el.style.display='none';return;
+      }
+      renderCard(c);return;
+    }
     if(table.drag&&table.drag.card===c){
       var d=table.drag;
       var tx=d.px-d.grabRotX,ty=d.py-d.grabRotY;
       var px=c.x,py=c.y;
-      c.x+=(tx-c.x)*0.42;c.y+=(ty-c.y)*0.42;
+      var k=1-Math.pow(0.58,Math.max(dt,0.001)*60);
+      c.x+=(tx-c.x)*k;c.y+=(ty-c.y)*k;
       var vx=(c.x-px)/Math.max(dt,0.001),vy=(c.y-py)/Math.max(dt,0.001);
       d.vx=d.vx*0.6+vx*0.4;d.vy=d.vy*0.6+vy*0.4;
       /* torque from dragging by a corner */
@@ -845,7 +863,7 @@ function tick(now){
     if(Math.abs(c.vx)>2||Math.abs(c.vy)>2||Math.abs(c.vr)>0.01){
       c.x+=c.vx*dt;c.y+=c.vy*dt;c.rot+=c.vr*dt*57.3;
       var fr=Math.pow(0.10,dt);c.vx*=fr;c.vy*=fr;c.vr*=Math.pow(0.02,dt);
-      var mx=w*0.30,my=h*0.30;
+      var mx=w/2,my=h/2;
       if(c.x<mx){c.x=mx;c.vx=Math.abs(c.vx)*0.45;c.vr*=-0.5;}
       if(c.x>W-mx){c.x=W-mx;c.vx=-Math.abs(c.vx)*0.45;c.vr*=-0.5;}
       if(c.y<my){c.y=my;c.vy=Math.abs(c.vy)*0.45;c.vr*=-0.5;}
@@ -870,7 +888,7 @@ function pointInCard(c,x,y){
 function cardAt(x,y){
   var best=null;
   table.cards.forEach(function(c){
-    if(c.el.style.display==='none')return;
+    if(c.el.style.display==='none'||c.exiting||c.gone)return;
     if(pointInCard(c,x,y)&&(!best||c.z>best.z))best=c;
   });
   return best;
@@ -905,6 +923,8 @@ tableEl.addEventListener('pointerdown',function(e){
   card.z=++table.zTop;card.vx=card.vy=card.vr=0;card.anim=null;renderCard(card);
   table.drag={card:card,startX:p.x,startY:p.y,px:p.x,py:p.y,
     grabDX:lx,grabDY:ly,grabRotX:dx,grabRotY:dy,vx:0,vy:0,
+    cardX:card.x,cardY:card.y,cardRot:card.rot,
+    samples:[{x:p.x,y:p.y,t:Date.now()}],
     wasTop:table.stack[0]===card,t0:Date.now(),id:e.pointerId};
   if(table.phase===0&&table.drag.wasTop)onFirstGrab(lx,ly);
   try{tableEl.setPointerCapture(e.pointerId);}catch(err){}
@@ -912,6 +932,10 @@ tableEl.addEventListener('pointerdown',function(e){
 tableEl.addEventListener('pointermove',function(e){
   if(!table.drag||e.pointerId!==table.drag.id)return;
   var p=stagePoint(e);table.drag.px=p.x;table.drag.py=p.y;
+  var sm=table.drag.samples,nowMs=Date.now();
+  if(!sm.length||nowMs-sm[sm.length-1].t>=8){
+    sm.push({x:p.x,y:p.y,t:nowMs});if(sm.length>24)sm.shift();
+  }
   if(table.holdTimer&&Math.hypot(p.x-table.drag.startX,p.y-table.drag.startY)>18*S()){
     clearTimeout(table.holdTimer);table.holdTimer=null;
   }
@@ -920,6 +944,55 @@ tableEl.addEventListener('pointermove',function(e){
   table.drag.grabRotX=table.drag.grabDX*Math.cos(a)-table.drag.grabDY*Math.sin(a);
   table.drag.grabRotY=table.drag.grabDX*Math.sin(a)+table.drag.grabDY*Math.cos(a);
 });
+/* ---------- throw mechanics (Card2Phone style) ----------
+   A pushed or flicked card leaves the field for good: it flies out in the
+   gesture direction and disappears, so the card behind it is fully visible
+   and can be taken next, one by one. Only a clearly short, slow drag
+   returns the card smoothly to its place. The face-down chosen card is the
+   one exception: it stays on the deck for the double-tap reveal. */
+function fingerVelocity(d,p){
+  var now=Date.now(),sm=d.samples.concat([{x:p.x,y:p.y,t:now}]);
+  var win=sm.filter(function(q){return now-q.t<=90;});
+  if(win.length<2)return{x:0,y:0};
+  var a=win[0],b=win[win.length-1];
+  var dt=Math.max(0.03,(b.t-a.t)/1000);
+  var vx=(b.x-a.x)/dt,vy=(b.y-a.y)/dt;
+  if(Math.hypot(b.x-a.x,b.y-a.y)<6*S())return{x:0,y:0};
+  var sp=Math.hypot(vx,vy),maxSp=3200*S();
+  if(sp>maxSp){vx*=maxSp/sp;vy*=maxSp/sp;}
+  return{x:vx,y:vy};
+}
+function cardNearEdge(card){
+  var a=card.rot*Math.PI/180,w=cardW(),h=cardH();
+  var hx=Math.abs(Math.cos(a))*w/2+Math.abs(Math.sin(a))*h/2;
+  var hy=Math.abs(Math.sin(a))*w/2+Math.abs(Math.cos(a))*h/2;
+  var m=6*S();
+  return card.x-hx<=m||card.x+hx>=stage.clientWidth-m||
+         card.y-hy<=m||card.y+hy>=stage.clientHeight-m;
+}
+function throwCard(card,dirX,dirY,velX,velY){
+  var s=S(),len=Math.hypot(dirX,dirY);
+  if(len<0.001){dirX=0;dirY=-1;len=1;}
+  dirX/=len;dirY/=len;
+  /* keep a real flick's speed; a slow push still starts firm and then
+     accelerates out, so it never hangs half-in at the edge */
+  var along=velX*dirX+velY*dirY;
+  var speed=Math.max(500*s,Math.min(2400*s,along));
+  var sideX=velX-along*dirX,sideY=velY-along*dirY;
+  card.vx=dirX*speed+sideX*0.35;
+  card.vy=dirY*speed+sideY*0.35;
+  card.exitAx=dirX*2900*s;card.exitAy=dirY*2900*s;
+  if(Math.abs(card.vr)<0.18)card.vr=dirX*0.3+(dirY<0?-0.12:0.12);
+  card.vr=Math.max(-1.7,Math.min(1.7,card.vr));
+  card.exiting=true;card.gone=false;card.inStack=false;card.anim=null;
+  card.z=++table.zTop;card.el.style.display='block';renderCard(card);
+}
+function returnCard(card,d){
+  card.exiting=false;card.vx=card.vy=card.vr=0;
+  if(table.stack.indexOf(card)>=0){
+    var ctr=stackCentre();animateCard(card,ctr.x,ctr.y,0,280);
+  }else animateCard(card,d.cardX,d.cardY,d.cardRot,280);
+}
 function endDrag(e,cancelled){
   if(table.holdTimer){clearTimeout(table.holdTimer);table.holdTimer=null;}
   if(!table.drag||e.pointerId!==table.drag.id)return;
@@ -928,10 +1001,15 @@ function endDrag(e,cancelled){
   var dx=p.x-d.startX,dy=p.y-d.startY;
   var dist=Math.hypot(dx,dy),s=S();
   var card=d.card;
+  if(cancelled){
+    returnCard(card,d);
+    if(table.mode==='tutorial'&&table.phase<2)addTutorialTips();
+    return;
+  }
   /* double tap */
-  if(!cancelled&&dist<14*s&&Date.now()-d.t0<350){
+  if(dist<14*s&&Date.now()-d.t0<350){
     var now=Date.now();
-    /* a double tap on the face-down card reveals it even if a discarded
+    /* a double tap on the face-down card reveals it even if another
        card overlaps the tapped spot */
     var tapCard=card;
     if(table.phase===2&&table.selected&&table.selected.faceDown&&
@@ -940,21 +1018,36 @@ function endDrag(e,cancelled){
       table.lastTap={card:null,time:0};onDoubleTap(tapCard);return;
     }
     table.lastTap={card:tapCard,time:now};
+    returnCard(card,d);return;
   }
+  var vel=fingerVelocity(d,p),speed=Math.hypot(vel.x,vel.y);
+  var edge=cardNearEdge(card);
   if(table.phase<2&&d.wasTop&&table.stack[0]===card){
-    if(dist>=52*s){onProgrammingDrag(card,d.grabDX,d.grabDY,dx,dy);}
-    else{ /* too small to count: card settles back on the deck */
-      var ctr=stackCentre();animateCard(card,ctr.x,ctr.y,0,260);
+    /* programming: suit/range/rank are classified from the touch point and
+       the drag direction exactly as before; the card then flies out in
+       that same direction. A slow push that reaches the edge, or a firm
+       flick, counts even when the drag itself is a little shorter. */
+    if(dist>=52*s||(dist>=34*s&&(edge||speed>=700*s))){
+      var discarded=onProgrammingDrag(card,d.grabDX,d.grabDY,dx,dy);
+      if(discarded)throwCard(card,dx,dy,vel.x,vel.y);
+      /* tutorial mistake: onProgrammingDrag already sends it back */
+    }else{ /* too small to count: card settles back on the deck */
+      returnCard(card,d);
       if(table.mode==='tutorial')addTutorialTips();
     }
-    card.vx=d.vx*0.55;card.vy=d.vy*0.55;
     return;
   }
-  if(dist>=52*s&&table.stack.indexOf(card)>=0){
-    table.stack=table.stack.filter(function(c){return c!==card;});
-    card.inStack=false;placeStack(false);card.z=++table.zTop;renderCard(card);
-  }
-  card.vx=d.vx;card.vy=d.vy;
+  /* taking cards off one by one to find the face-down chosen card */
+  var chosenDown=table.phase===2&&card===table.selected&&card.faceDown;
+  var thrown=dist>=40*s||(edge&&dist>=24*s)||(speed>=550*s&&dist>=16*s);
+  if(thrown&&!chosenDown){
+    if(table.stack.indexOf(card)>=0){
+      table.stack=table.stack.filter(function(c){return c!==card;});
+      placeStack(false);
+    }
+    if(speed>=550*s)throwCard(card,vel.x,vel.y,vel.x,vel.y);
+    else throwCard(card,dx,dy,vel.x,vel.y);
+  }else returnCard(card,d);
 }
 tableEl.addEventListener('pointerup',function(e){endDrag(e,false);});
 tableEl.addEventListener('pointercancel',function(e){endDrag(e,true);});
