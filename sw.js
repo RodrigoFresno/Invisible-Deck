@@ -1,16 +1,25 @@
-/* Invisible Deck — service worker (pacote GitHub Pages, assets em chunks).
-   Para atualizar: troque o número da versão abaixo (v6 -> v7) e suba este
-   arquivo junto com o index.html e os chunks novos. O cache antigo é
-   apagado na ativação, então o iPhone nunca fica preso numa versão velha. */
-var VERSION = 'v6';
+/* Invisible Deck — service worker do pacote GitHub Pages.
+   Para atualizar: troque o número da versão abaixo (v7 -> v8) e suba este
+   arquivo junto com o index.html novo. O cache antigo é apagado na ativação,
+   então o iPhone nunca fica preso numa versão velha. */
+var VERSION = 'v7';
 var CACHE = 'invisible-deck-' + VERSION;
 var CORE = [
   './',
   'index.html',
-  'chunks/core-1.js',
-  'chunks/core-2.js',
-  'chunks/core-3.js',
-  'chunks/core-4.js'
+  'assets/menu_bg_tall_v3.jpg',
+  'assets/Default_tall_v3.webp',
+  'assets/loader_tall_v3.webp',
+  'assets/icon-512-v4.png',
+  'assets/apple-touch-icon-180-v4.png',
+  'assets/apple-touch-icon-167-v4.png',
+  'assets/apple-touch-icon-152-v4.png',
+  'assets/apple-touch-icon-120-v4.png',
+  'assets/return.webp',
+  'assets/impulsis.webp',
+  'assets/1background.jpg',
+  'assets/2background.jpg',
+  'assets/3background.jpg'
 ];
 
 self.addEventListener('install', function (e) {
@@ -48,8 +57,7 @@ self.addEventListener('fetch', function (e) {
     );
     return;
   }
-  /* chunks dos baralhos e demais arquivos: cache primeiro, guardando o
-     que for baixado (cartas de cada deck entram no cache no 1º uso) */
+  /* assets: cache primeiro, guardando o que for baixado (cartas, botões...) */
   e.respondWith(
     caches.match(e.request).then(function (hit) {
       if (hit) return hit;
